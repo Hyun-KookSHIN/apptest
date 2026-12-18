@@ -16,6 +16,11 @@ create index if not exists rankings_leaderboard_idx
 -- Row Level Security 활성화
 alter table public.rankings enable row level security;
 
+-- Data API(PostgREST)에서 공개 읽기·등록이 가능하도록 명시적 권한 부여
+grant usage on schema public to anon, authenticated;
+grant select, insert on table public.rankings to anon, authenticated;
+grant usage, select on sequence public.rankings_id_seq to anon, authenticated;
+
 -- 누구나 상위 랭킹 조회 가능
 drop policy if exists "Anyone can read rankings" on public.rankings;
 create policy "Anyone can read rankings"

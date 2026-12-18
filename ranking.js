@@ -72,6 +72,16 @@
       return Boolean(url && key);
     }
 
+    buildHeaders(key, extra = {}) {
+      const headers = { apikey: key, ...extra };
+      // 레거시 JWT 기반 anon 키(eyJ...)일 때만 Authorization 헤더 포함
+      // 최신 sb_publishable_ 키는 JWT가 아니므로 apikey 헤더만 전송해야 401 오류가 나지 않음
+      if (key.startsWith('eyJ')) {
+        headers.Authorization = `Bearer ${key}`;
+      }
+      return headers;
+    }
+
     getSavedNickname() {
       return safeGet(LAST_NICKNAME_KEY, '') || '';
     }
@@ -99,11 +109,9 @@
       try {
         const res = await fetch(endpoint, {
           method: 'GET',
-          headers: {
-            apikey: key,
-            Authorization: `Bearer ${key}`,
+          headers: this.buildHeaders(key, {
             Accept: 'application/json',
-          },
+          }),
         });
 
         if (!res.ok) {
@@ -165,12 +173,10 @@
       const { url, key } = this.getConfig();
       const res = await fetch(`${url}/rest/v1/rankings`, {
         method: 'POST',
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
+        headers: this.buildHeaders(key, {
           'Content-Type': 'application/json',
           Prefer: 'return=representation',
-        },
+        }),
         body: JSON.stringify({
           nickname: cleanName,
           floors: safeFloors,
