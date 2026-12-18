@@ -20,6 +20,7 @@
 
   const startOverlay = document.getElementById('startOverlay');
   const startBtn = document.getElementById('startBtn');
+  const startBattleBtn = document.getElementById('startBattleBtn');
   const startRankBtn = document.getElementById('startRankBtn');
   const startQuitBtn = document.getElementById('startQuitBtn');
   const startBestHint = document.getElementById('startBestHint');
@@ -57,6 +58,64 @@
   const rankRefreshBtn = document.getElementById('rankRefreshBtn');
   const rankCloseBtn = document.getElementById('rankCloseBtn');
   const rankBackBtn = document.getElementById('rankBackBtn');
+
+  // 1:1 실시간 대결 DOM 요소
+  const battleHudBar = document.getElementById('battleHudBar');
+  const battleMeName = document.getElementById('battleMeName');
+  const battleMeFloor = document.getElementById('battleMeFloor');
+  const battleDiffBadge = document.getElementById('battleDiffBadge');
+  const battleOppPill = document.getElementById('battleOppPill');
+  const battleOppName = document.getElementById('battleOppName');
+  const battleOppFloor = document.getElementById('battleOppFloor');
+  const battleOppState = document.getElementById('battleOppState');
+  const battleLiveBanner = document.getElementById('battleLiveBanner');
+
+  const battleLobbyOverlay = document.getElementById('battleLobbyOverlay');
+  const battleEntryView = document.getElementById('battleEntryView');
+  const battleNicknameInput = document.getElementById('battleNicknameInput');
+  const createRoomBtn = document.getElementById('createRoomBtn');
+  const roomCodeInput = document.getElementById('roomCodeInput');
+  const joinRoomBtn = document.getElementById('joinRoomBtn');
+  const battleErrorMsg = document.getElementById('battleErrorMsg');
+  const battleLobbyCloseBtn = document.getElementById('battleLobbyCloseBtn');
+
+  const battleWaitView = document.getElementById('battleWaitView');
+  const waitRoomCode = document.getElementById('waitRoomCode');
+  const copyInviteBtn = document.getElementById('copyInviteBtn');
+  const waitMeName = document.getElementById('waitMeName');
+  const waitOppCard = document.getElementById('waitOppCard');
+  const waitOppName = document.getElementById('waitOppName');
+  const waitOppStatus = document.getElementById('waitOppStatus');
+  const waitHintText = document.getElementById('waitHintText');
+  const battleStartMatchBtn = document.getElementById('battleStartMatchBtn');
+  const leaveRoomBtn = document.getElementById('leaveRoomBtn');
+
+  const battleCountdownOverlay = document.getElementById('battleCountdownOverlay');
+  const countdownVsLabel = document.getElementById('countdownVsLabel');
+  const countdownNumber = document.getElementById('countdownNumber');
+
+  const battleSpectateOverlay = document.getElementById('battleSpectateOverlay');
+  const spectateSummaryText = document.getElementById('spectateSummaryText');
+  const spectateMyFloor = document.getElementById('spectateMyFloor');
+  const spectateOppLabel = document.getElementById('spectateOppLabel');
+  const spectateOppFloor = document.getElementById('spectateOppFloor');
+  const spectateLeaveBtn = document.getElementById('spectateLeaveBtn');
+
+  const battleResultOverlay = document.getElementById('battleResultOverlay');
+  const battleOutcomeTitle = document.getElementById('battleOutcomeTitle');
+  const battleOutcomeSub = document.getElementById('battleOutcomeSub');
+  const resultMyBox = document.getElementById('resultMyBox');
+  const resultMyName = document.getElementById('resultMyName');
+  const resultMyFloor = document.getElementById('resultMyFloor');
+  const resultMyCombo = document.getElementById('resultMyCombo');
+  const resultOppBox = document.getElementById('resultOppBox');
+  const resultOppName = document.getElementById('resultOppName');
+  const resultOppFloor = document.getElementById('resultOppFloor');
+  const resultOppCombo = document.getElementById('resultOppCombo');
+  const battleRematchStatus = document.getElementById('battleRematchStatus');
+  const battleRematchBtn = document.getElementById('battleRematchBtn');
+  const battleRegisterRankBtn = document.getElementById('battleRegisterRankBtn');
+  const battleExitBtn = document.getElementById('battleExitBtn');
 
   // ===== 상수 & 설정 =====
   const STORAGE_BEST_KEY = 'apartment_stack_best_v1';
@@ -709,10 +768,13 @@
   let dpr = 1;
 
   let gameState = 'READY'; // READY | PLAYING | GAMEOVER | CLOSED
+  let gameMode = 'solo'; // solo | battle
   let isPaused = false;
   let isRankingOpen = false;
+  let isBattleModalOpen = false;
   let pausedByRanking = false;
   let scoreSubmitted = false;
+  let battleRankSubmitted = false;
   let rafId = null;
   let score = 0;
   let bestScore = parseInt(safeStorageGet(STORAGE_BEST_KEY, '0') || '0', 10) || 0;
@@ -910,6 +972,8 @@
   function startGame() {
     sound.ensureContext();
     sound.playClick();
+    gameMode = 'solo';
+    hideAllBattleOverlays();
     initWorld();
     gameState = 'PLAYING';
     bgm.setMood('PLAYING');
@@ -1186,6 +1250,22 @@
 
     updateHud();
     triggerScorePop();
+
+    if (gameMode === 'battle' && window.battleManager) {
+      window.battleManager.reportMyProgress({
+        floors: score,
+        combo,
+        maxCombo,
+        perfectCount,
+      });
+      // 서바이벌 승리가 즉시 확정된 경우 다음 블록을 생성하지 않음
+      if (window.battleManager.phase === 'finished') {
+        currentBlock = null;
+        updateTimerUi();
+        return;
+      }
+    }
+
     spawnNextBlock();
   }
 
@@ -1203,6 +1283,16 @@
     const towerHeight = blocks[blocks.length - 1].y + FLOOR_HEIGHT;
     if (towerHeight > viewH * 0.55) {
       targetCameraZoom = clamp((viewH * 0.62) / towerHeight, 0.62, 0.94);
+    }
+
+    if (gameMode === 'battle' && window.battleManager) {
+      window.battleManager.reportMyOut({
+        floors: score,
+        maxCombo,
+        perfectCount,
+        reason,
+      });
+      return;
     }
 
     gameOverTimer = setTimeout(() => {
@@ -1867,6 +1957,12 @@
   function returnToMenu() {
     sound.playClick();
     isPaused = false;
+    if (gameMode === 'battle' && window.battleManager) {
+      window.battleManager.leaveRoom(false);
+    }
+    gameMode = 'solo';
+    isBattleModalOpen = false;
+    hideAllBattleOverlays();
     quitOverlay.classList.add('hidden');
     gameOverOverlay.classList.add('hidden');
     playHint.classList.add('hidden');
@@ -1879,7 +1975,13 @@
   function closeGame() {
     isPaused = false;
     isRankingOpen = false;
+    isBattleModalOpen = false;
     pausedByRanking = false;
+    if (window.battleManager) {
+      window.battleManager.leaveRoom(false);
+    }
+    gameMode = 'solo';
+    hideAllBattleOverlays();
     gameState = 'CLOSED';
     if (gameOverTimer) {
       clearTimeout(gameOverTimer);
@@ -2063,6 +2165,7 @@
 
   function openRankingModal() {
     if (gameState === 'CLOSED') return;
+    if (gameMode === 'battle' && gameState === 'PLAYING') return;
     sound.playClick();
     isRankingOpen = true;
     if (gameState === 'PLAYING' && !isPaused) {
@@ -2186,6 +2289,409 @@
     }
   });
 
+  // ===== 1:1 실시간 서바이벌 대결 UI 제어 =====
+  function hideAllBattleOverlays() {
+    battleHudBar.classList.add('hidden');
+    battleLiveBanner.classList.add('hidden');
+    battleLobbyOverlay.classList.add('hidden');
+    battleCountdownOverlay.classList.add('hidden');
+    battleSpectateOverlay.classList.add('hidden');
+    battleResultOverlay.classList.add('hidden');
+  }
+
+  function setBattleError(msg) {
+    if (!msg) {
+      battleErrorMsg.classList.add('hidden');
+      battleErrorMsg.textContent = '';
+      return;
+    }
+    battleErrorMsg.textContent = msg;
+    battleErrorMsg.classList.remove('hidden');
+  }
+
+  function openBattleLobby(prefillRoom = '') {
+    if (gameState === 'CLOSED') return;
+    sound.playClick();
+    isBattleModalOpen = true;
+    setBattleError('');
+
+    if (!battleNicknameInput.value.trim() && window.rankingService) {
+      battleNicknameInput.value = window.rankingService.getSavedNickname() || '';
+    }
+    if (prefillRoom) {
+      roomCodeInput.value = prefillRoom;
+    }
+
+    battleEntryView.classList.remove('hidden');
+    battleWaitView.classList.add('hidden');
+    battleLobbyOverlay.classList.remove('hidden');
+
+    if (window.battleManager && !window.battleManager.isAvailable()) {
+      setBattleError('온라인 서버(Supabase) 연결이 설정되어 있어야 1:1 대결을 사용할 수 있습니다.');
+    }
+  }
+
+  function closeBattleLobby() {
+    isBattleModalOpen = false;
+    battleLobbyOverlay.classList.add('hidden');
+    setBattleError('');
+  }
+
+  function updateBattleHud(myState, opp) {
+    if (!opp) return;
+    battleMeName.textContent = window.battleManager ? window.battleManager.nickname : '나';
+    battleMeFloor.textContent = `${myState.floors}층`;
+    battleOppName.textContent = opp.nickname;
+    battleOppFloor.textContent = `${opp.floors}층`;
+
+    const diff = myState.floors - opp.floors;
+    battleDiffBadge.textContent = diff === 0 ? '동점' : diff > 0 ? `+${diff}` : `${diff}`;
+
+    if (opp.status === 'out') {
+      battleOppPill.classList.add('is-out');
+      battleOppState.textContent = '탈락';
+      if (myState.status === 'alive' && myState.floors <= opp.floors) {
+        battleLiveBanner.textContent = `🔥 상대 탈락(${opp.floors}층)! ${opp.floors + 1}층 달성 시 승리!`;
+        battleLiveBanner.classList.remove('hidden');
+      } else {
+        battleLiveBanner.classList.add('hidden');
+      }
+    } else {
+      battleOppPill.classList.remove('is-out');
+      battleOppState.textContent = opp.combo >= 2 ? `🔥x${opp.combo}` : '생존';
+      battleLiveBanner.classList.add('hidden');
+    }
+
+    // 관전 화면이 열려 있으면 실시간으로 상대 층수 갱신
+    if (!battleSpectateOverlay.classList.contains('hidden')) {
+      spectateMyFloor.textContent = `${myState.floors}층`;
+      spectateOppLabel.textContent = `${opp.nickname} 진행 중`;
+      spectateOppFloor.textContent = `${opp.floors}층`;
+    }
+  }
+
+  function initBattleBindings() {
+    if (!window.battleManager) return;
+
+    window.battleManager.setCallbacks({
+      onError: (msg) => {
+        battleEntryView.classList.remove('hidden');
+        battleWaitView.classList.add('hidden');
+        battleLobbyOverlay.classList.remove('hidden');
+        isBattleModalOpen = true;
+        setBattleError(msg);
+      },
+
+      onRoomJoined: ({ roomCode }) => {
+        setBattleError('');
+        waitRoomCode.textContent = roomCode;
+        copyInviteBtn.textContent = '🔗 초대 링크 복사';
+        battleEntryView.classList.add('hidden');
+        battleWaitView.classList.remove('hidden');
+      },
+
+      onLobbyUpdate: ({ roomCode, isHost, myNickname, opponent, readyToStart }) => {
+        waitRoomCode.textContent = roomCode;
+        waitMeName.textContent = myNickname;
+
+        if (opponent) {
+          waitOppCard.classList.add('is-ready');
+          waitOppName.textContent = opponent.nickname;
+          waitOppStatus.textContent = '입장 완료!';
+          waitHintText.textContent = isHost
+            ? '상대가 입장했습니다! 아래 버튼으로 대결을 시작하세요.'
+            : '상대(방장)가 대결 시작을 누르기를 기다리는 중...';
+        } else {
+          waitOppCard.classList.remove('is-ready');
+          waitOppName.textContent = '기다리는 중...';
+          waitOppStatus.textContent = '접속 대기';
+          waitHintText.textContent = '친구에게 초대 링크나 4자리 코드를 보내주세요.';
+        }
+
+        if (isHost) {
+          battleStartMatchBtn.classList.remove('hidden');
+          battleStartMatchBtn.disabled = !readyToStart;
+        } else {
+          battleStartMatchBtn.classList.add('hidden');
+        }
+      },
+
+      onCountdown: ({ count, opponent }) => {
+        sound.ensureContext();
+        sound.playTimerWarn(count === 1);
+        gameMode = 'battle';
+        isBattleModalOpen = false;
+        isPaused = false;
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        battleLobbyOverlay.classList.add('hidden');
+        battleResultOverlay.classList.add('hidden');
+        battleSpectateOverlay.classList.add('hidden');
+
+        initWorld();
+        countdownVsLabel.textContent = `VS ${opponent.nickname}`;
+        countdownNumber.textContent = String(count);
+        countdownNumber.style.animation = 'none';
+        void countdownNumber.offsetWidth;
+        countdownNumber.style.animation = '';
+        battleCountdownOverlay.classList.remove('hidden');
+      },
+
+      onBattleBegin: ({ opponent }) => {
+        battleCountdownOverlay.classList.add('hidden');
+        gameMode = 'battle';
+        battleRankSubmitted = false;
+        initWorld();
+        gameState = 'PLAYING';
+        bgm.setMood('PLAYING');
+        bgm.start();
+        sound.playPerfect(4, false);
+
+        battleHudBar.classList.remove('hidden');
+        updateBattleHud({ floors: 0, combo: 0, status: 'alive' }, opponent);
+        playHint.classList.remove('hidden');
+        spawnNextBlock();
+      },
+
+      onStateSync: ({ myState, opponent }) => {
+        updateBattleHud(myState, opponent);
+      },
+
+      onSpectating: ({ myState, opponent }) => {
+        spectateMyFloor.textContent = `${myState.floors}층`;
+        spectateOppLabel.textContent = opponent ? `${opponent.nickname} 진행 중` : '상대 진행 중';
+        spectateOppFloor.textContent = opponent ? `${opponent.floors}층` : '0층';
+        spectateSummaryText.textContent = `상대가 ${myState.floors + 1}층에 도달하지 못하고 탈락하면 역전 승리합니다!`;
+        battleSpectateOverlay.classList.remove('hidden');
+      },
+
+      onBattleFinish: ({ outcome, subtitle, myState, opponent, myNickname }) => {
+        gameState = 'GAMEOVER';
+        currentBlock = null;
+        bgm.setMood('GAMEOVER');
+        playHint.classList.add('hidden');
+        updateTimerUi();
+        battleCountdownOverlay.classList.add('hidden');
+        battleSpectateOverlay.classList.add('hidden');
+
+        if (outcome === 'win') {
+          sound.playPerfect(7, true);
+          battleOutcomeTitle.textContent = '🏆 서바이벌 승리!';
+          battleOutcomeTitle.className = 'battle-outcome-title is-win';
+        } else if (outcome === 'lose') {
+          sound.playGameOver();
+          battleOutcomeTitle.textContent = '😢 아쉽게 패배';
+          battleOutcomeTitle.className = 'battle-outcome-title is-lose';
+        } else {
+          sound.playClick();
+          battleOutcomeTitle.textContent = '🤝 무승부!';
+          battleOutcomeTitle.className = 'battle-outcome-title is-draw';
+        }
+
+        battleOutcomeSub.textContent = subtitle || '';
+        resultMyName.textContent = myNickname || '나';
+        resultMyFloor.textContent = `${myState.floors}층`;
+        resultMyCombo.textContent = `최대 콤보 ${myState.maxCombo}회`;
+
+        resultOppName.textContent = opponent ? opponent.nickname : '상대';
+        resultOppFloor.textContent = opponent ? `${opponent.floors}층` : '0층';
+        resultOppCombo.textContent = opponent ? `최대 콤보 ${opponent.maxCombo}회` : '최대 콤보 0회';
+
+        resultMyBox.classList.toggle('is-winner', outcome === 'win');
+        resultOppBox.classList.toggle('is-winner', outcome === 'lose');
+
+        battleRematchBtn.disabled = !opponent || opponent.reason === 'disconnect';
+        battleRematchBtn.textContent = '🔁 재대결 신청';
+        battleRematchStatus.classList.add('hidden');
+        battleRematchStatus.textContent = '';
+
+        battleRankSubmitted = false;
+        battleRegisterRankBtn.disabled = myState.floors < 1;
+        battleRegisterRankBtn.textContent = '🏆 랭킹 등록';
+
+        battleResultOverlay.classList.remove('hidden');
+      },
+
+      onRematchUpdate: ({ myReady, oppReady }) => {
+        battleRematchStatus.classList.remove('hidden');
+        if (myReady && oppReady) {
+          battleRematchStatus.textContent = '양쪽 모두 수락! 곧 재대결을 시작합니다...';
+        } else if (myReady) {
+          battleRematchBtn.disabled = true;
+          battleRematchBtn.textContent = '응답 대기 중...';
+          battleRematchStatus.textContent = '상대방의 재대결 수락을 기다리는 중입니다.';
+        } else if (oppReady) {
+          battleRematchStatus.textContent = '상대방이 재대결을 신청했습니다! 재대결 버튼을 눌러주세요.';
+        }
+      },
+
+      onOpponentLeftAfterMatch: () => {
+        battleRematchBtn.disabled = true;
+        battleRematchStatus.textContent = '상대방이 방을 나갔습니다.';
+        battleRematchStatus.classList.remove('hidden');
+      },
+
+      onRoomLeft: () => {
+        gameMode = 'solo';
+        isBattleModalOpen = false;
+        hideAllBattleOverlays();
+        gameState = 'READY';
+        initWorld();
+        bgm.setMood('READY');
+        startOverlay.classList.remove('hidden');
+      },
+    });
+  }
+
+  // ===== 입력 처리 =====
+  startBattleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openBattleLobby();
+  });
+
+  battleLobbyCloseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    closeBattleLobby();
+  });
+
+  createRoomBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    sound.ensureContext();
+    sound.playClick();
+    setBattleError('');
+    createRoomBtn.disabled = true;
+    createRoomBtn.textContent = '방 생성 중...';
+    try {
+      await window.battleManager.createRoom(battleNicknameInput.value);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : '방 생성에 실패했습니다.');
+    } finally {
+      createRoomBtn.disabled = false;
+      createRoomBtn.textContent = '새 방 만들기 (4자리 코드)';
+    }
+  });
+
+  joinRoomBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    sound.ensureContext();
+    sound.playClick();
+    setBattleError('');
+    joinRoomBtn.disabled = true;
+    joinRoomBtn.textContent = '입장 중...';
+    try {
+      await window.battleManager.joinRoom(roomCodeInput.value, battleNicknameInput.value, false);
+    } catch (err) {
+      setBattleError(err instanceof Error ? err.message : '방 입장에 실패했습니다.');
+    } finally {
+      joinRoomBtn.disabled = false;
+      joinRoomBtn.textContent = '입장하기';
+    }
+  });
+
+  roomCodeInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      joinRoomBtn.click();
+    }
+  });
+
+  battleNicknameInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+  });
+
+  copyInviteBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    if (!window.battleManager) return;
+    const url = window.battleManager.getInviteUrl();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = url;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+      }
+      copyInviteBtn.textContent = '✅ 링크 복사 완료!';
+      setTimeout(() => {
+        copyInviteBtn.textContent = '🔗 초대 링크 복사';
+      }, 2200);
+    } catch {
+      copyInviteBtn.textContent = `방 코드: ${window.battleManager.roomCode}`;
+    }
+  });
+
+  battleStartMatchBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.ensureContext();
+    sound.playClick();
+    if (window.battleManager) {
+      window.battleManager.requestStartMatch();
+    }
+  });
+
+  leaveRoomBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    if (window.battleManager) {
+      window.battleManager.leaveRoom(true);
+    }
+  });
+
+  spectateLeaveBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    if (window.battleManager) {
+      window.battleManager.leaveRoom(true);
+    }
+  });
+
+  battleRematchBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    if (window.battleManager) {
+      window.battleManager.requestRematch();
+    }
+  });
+
+  battleRegisterRankBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (battleRankSubmitted || !window.rankingService || !window.battleManager) return;
+    const my = window.battleManager.myState;
+    if (my.floors < 1) return;
+
+    battleRegisterRankBtn.disabled = true;
+    battleRegisterRankBtn.textContent = '등록 중...';
+    try {
+      const res = await window.rankingService.submitScore({
+        nickname: window.battleManager.nickname,
+        floors: my.floors,
+        maxCombo: my.maxCombo,
+        perfectCount: my.perfectCount,
+      });
+      battleRankSubmitted = true;
+      battleRegisterRankBtn.textContent = res.rank ? `등록 완료 (${res.rank}위)` : '등록 완료 ✓';
+      sound.playPerfect(3, false);
+    } catch {
+      battleRegisterRankBtn.disabled = false;
+      battleRegisterRankBtn.textContent = '등록 실패 (재시도)';
+    }
+  });
+
+  battleExitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    if (window.battleManager) {
+      window.battleManager.leaveRoom(true);
+    }
+  });
+
+  // ===== 기존 게임 입력 =====
   quitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     requestQuit();
@@ -2240,10 +2746,11 @@
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
-    // 닉네임 입력창 포커스 중에는 게임 단축키 무시
-    if (document.activeElement === nicknameInput) {
+    // 입력창 포커스 중에는 게임 단축키 무시
+    const active = document.activeElement;
+    if (active === nicknameInput || active === battleNicknameInput || active === roomCodeInput) {
       if (e.code === 'Escape') {
-        nicknameInput.blur();
+        active.blur();
       }
       return;
     }
@@ -2252,6 +2759,8 @@
       e.preventDefault();
       if (isRankingOpen) {
         closeRankingModal();
+      } else if (isBattleModalOpen && battleWaitView.classList.contains('hidden')) {
+        closeBattleLobby();
       } else if (isPaused) {
         resumeGame();
       } else {
@@ -2260,18 +2769,18 @@
       return;
     }
 
-    if (isPaused || isRankingOpen || gameState === 'CLOSED') return;
+    if (isPaused || isRankingOpen || isBattleModalOpen || gameState === 'CLOSED') return;
 
     if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'Enter') {
       e.preventDefault();
       if (gameState === 'PLAYING') {
         dropCurrentBlock();
-      } else if (gameState === 'READY') {
+      } else if (gameState === 'READY' && gameMode === 'solo') {
         startGame();
-      } else if (gameState === 'GAMEOVER' && !gameOverOverlay.classList.contains('hidden')) {
+      } else if (gameState === 'GAMEOVER' && gameMode === 'solo' && !gameOverOverlay.classList.contains('hidden')) {
         startGame();
       }
-    } else if (e.code === 'KeyR' && gameState === 'GAMEOVER') {
+    } else if (e.code === 'KeyR' && gameState === 'GAMEOVER' && gameMode === 'solo') {
       e.preventDefault();
       startGame();
     } else if (e.code === 'KeyB') {
@@ -2286,5 +2795,16 @@
   // ===== 시작 =====
   handleResize();
   initWorld();
+  initBattleBindings();
   startLoop();
+
+  // 초대 링크(?room=1234)로 접속 시 자동으로 1:1 대결 입장 모달 열기
+  try {
+    const inviteRoom = new URLSearchParams(window.location.search).get('room');
+    if (inviteRoom && /^\d{4}$/.test(inviteRoom.trim())) {
+      openBattleLobby(inviteRoom.trim());
+    }
+  } catch {
+    // ignore URL parse error
+  }
 })();

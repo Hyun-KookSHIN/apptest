@@ -30,7 +30,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           mkdir -p _site/assets
-          cp index.html style.css game.js ranking.js .nojekyll _site/
+          cp index.html style.css game.js ranking.js battle.js .nojekyll _site/
           cp assets/bg-apartment.jpg _site/assets/
           node -e '
             const fs = require("fs");

@@ -52,6 +52,23 @@
       </div>
     </header>
 
+    <!-- 1:1 실시간 대결 상단 VS 현황판 -->
+    <div id="battleHudBar" class="battle-hud-bar hidden" aria-live="polite">
+      <div class="battle-hud-row">
+        <div class="battle-pill is-me">
+          <span id="battleMeName" class="battle-pill-name">나</span>
+          <span id="battleMeFloor" class="battle-pill-floor">0층</span>
+        </div>
+        <div id="battleDiffBadge" class="battle-vs-badge">VS</div>
+        <div id="battleOppPill" class="battle-pill is-opp">
+          <span id="battleOppName" class="battle-pill-name">상대</span>
+          <span id="battleOppFloor" class="battle-pill-floor">0층</span>
+          <span id="battleOppState" class="battle-pill-state">생존</span>
+        </div>
+      </div>
+      <div id="battleLiveBanner" class="battle-live-banner hidden"></div>
+    </div>
+
     <!-- 시작 화면 오버레이 -->
     <section id="startOverlay" class="overlay">
       <div class="card start-card">
@@ -72,6 +89,7 @@
         </div>
 
         <button id="startBtn" class="primary-btn" type="button">건설 시작</button>
+        <button id="startBattleBtn" class="battle-btn" type="button">⚔️ 1:1 실시간 대결</button>
         <div class="btn-row">
           <button id="startRankBtn" class="secondary-btn" type="button">🏆 랭킹 보기</button>
           <button id="startQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
@@ -181,12 +199,148 @@
       </div>
     </section>
 
+    <!-- 1:1 대결 로비 / 대기실 오버레이 -->
+    <section id="battleLobbyOverlay" class="overlay battle-overlay hidden">
+      <div class="card battle-card">
+        <div class="eyebrow">1 VS 1 SURVIVAL</div>
+        <h2 class="gameover-title">⚔️ 실시간 서바이벌 대결</h2>
+
+        <!-- 방 만들기 / 코드 입장 뷰 -->
+        <div id="battleEntryView">
+          <p class="subtitle">
+            두 명이 동시에 시작해 끝까지 살아남아<br />
+            <strong>더 높은 층을 쌓는 쪽이 승리</strong>합니다!
+          </p>
+
+          <div class="battle-field">
+            <label class="field-label" for="battleNicknameInput">내 닉네임</label>
+            <input
+              id="battleNicknameInput"
+              class="nickname-input"
+              type="text"
+              maxlength="12"
+              placeholder="닉네임 입력 (최대 12자)"
+              autocomplete="nickname"
+            />
+          </div>
+
+          <button id="createRoomBtn" class="battle-btn" type="button">새 방 만들기 (4자리 코드)</button>
+
+          <div class="battle-divider"><span>또는 초대받은 코드로 입장</span></div>
+
+          <div class="rank-input-row">
+            <input
+              id="roomCodeInput"
+              class="nickname-input room-code-input"
+              type="text"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="방 코드 4자리"
+            />
+            <button id="joinRoomBtn" class="submit-rank-btn" type="button">입장하기</button>
+          </div>
+
+          <p id="battleErrorMsg" class="rank-submit-msg is-error hidden"></p>
+          <button id="battleLobbyCloseBtn" class="secondary-btn" type="button">닫기</button>
+        </div>
+
+        <!-- 방 대기실 뷰 -->
+        <div id="battleWaitView" class="hidden">
+          <div class="room-code-box">
+            <span class="room-code-label">방 코드</span>
+            <strong id="waitRoomCode" class="room-code-value">0000</strong>
+            <button id="copyInviteBtn" class="copy-invite-btn" type="button">🔗 초대 링크 복사</button>
+          </div>
+
+          <div class="wait-players">
+            <div class="wait-player-card is-ready">
+              <span class="wait-role">나</span>
+              <strong id="waitMeName" class="wait-name">플레이어</strong>
+              <span class="wait-status">준비 완료</span>
+            </div>
+            <div class="wait-vs">VS</div>
+            <div id="waitOppCard" class="wait-player-card">
+              <span class="wait-role">상대</span>
+              <strong id="waitOppName" class="wait-name">기다리는 중...</strong>
+              <span id="waitOppStatus" class="wait-status">접속 대기</span>
+            </div>
+          </div>
+
+          <p id="waitHintText" class="subtitle wait-hint">친구에게 초대 링크나 4자리 코드를 보내주세요.</p>
+
+          <button id="battleStartMatchBtn" class="primary-btn hidden" type="button" disabled>대결 시작!</button>
+          <button id="leaveRoomBtn" class="secondary-btn" type="button">방 나가기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1:1 카운트다운 오버레이 -->
+    <section id="battleCountdownOverlay" class="overlay battle-countdown-overlay hidden">
+      <div class="countdown-box">
+        <div id="countdownVsLabel" class="countdown-vs">VS 상대</div>
+        <div id="countdownNumber" class="countdown-number">3</div>
+        <div class="countdown-sub">서바이벌 대결 곧 시작!</div>
+      </div>
+    </section>
+
+    <!-- 1:1 관전 대기 오버레이 (내가 먼저 탈락했으나 상대가 아직 내 층수를 못 넘긴 경우) -->
+    <section id="battleSpectateOverlay" class="overlay battle-spectate-overlay hidden">
+      <div class="card spectate-card">
+        <div class="eyebrow">SPECTATING</div>
+        <h2 class="gameover-title">상대방 결과 대기 중...</h2>
+        <p id="spectateSummaryText" class="subtitle">상대가 내 기록을 넘지 못하면 역전 승리합니다!</p>
+        <div class="battle-compare-grid">
+          <div class="compare-box">
+            <span class="stat-label">내 최종 기록</span>
+            <strong id="spectateMyFloor" class="compare-score">0층</strong>
+          </div>
+          <div class="compare-box is-live">
+            <span id="spectateOppLabel" class="stat-label">상대 진행 중</span>
+            <strong id="spectateOppFloor" class="compare-score">0층</strong>
+          </div>
+        </div>
+        <button id="spectateLeaveBtn" class="secondary-btn" type="button">방 나가기</button>
+      </div>
+    </section>
+
+    <!-- 1:1 대결 최종 결과 오버레이 -->
+    <section id="battleResultOverlay" class="overlay battle-result-overlay hidden">
+      <div class="card gameover-card">
+        <div id="battleResultBadge" class="rank-badge">1:1 서바이벌 결과</div>
+        <h2 id="battleOutcomeTitle" class="battle-outcome-title">🏆 승리!</h2>
+        <p id="battleOutcomeSub" class="subtitle"></p>
+
+        <div class="battle-compare-grid">
+          <div id="resultMyBox" class="compare-box">
+            <span id="resultMyName" class="stat-label">나</span>
+            <strong id="resultMyFloor" class="compare-score">0층</strong>
+            <span id="resultMyCombo" class="compare-meta">최대 콤보 0회</span>
+          </div>
+          <div id="resultOppBox" class="compare-box">
+            <span id="resultOppName" class="stat-label">상대</span>
+            <strong id="resultOppFloor" class="compare-score">0층</strong>
+            <span id="resultOppCombo" class="compare-meta">최대 콤보 0회</span>
+          </div>
+        </div>
+
+        <p id="battleRematchStatus" class="rank-submit-msg hidden"></p>
+
+        <button id="battleRematchBtn" class="primary-btn" type="button">🔁 재대결 신청</button>
+        <div class="btn-row">
+          <button id="battleRegisterRankBtn" class="secondary-btn" type="button">🏆 랭킹 등록</button>
+          <button id="battleExitBtn" class="secondary-btn" type="button">방 나가기</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 하단 미세 조작 가이드 (플레이 중 초기 2층까지만 노출) -->
     <div id="playHint" class="play-hint hidden">화면을 클릭하거나 Space를 눌러 쌓으세요</div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
   <script src="ranking.js"></script>
+  <script src="battle.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
