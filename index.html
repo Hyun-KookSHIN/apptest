@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d1b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>아파트 쌓기 | SKYLINE TOWER</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <main class="game-shell">
+    <canvas id="gameCanvas" aria-label="아파트 쌓기 게임 화면"></canvas>
+
+    <!-- 상단 HUD -->
+    <header class="hud">
+      <div class="hud-left">
+        <div class="pill best-pill">
+          <span class="pill-label">BEST</span>
+          <span id="bestScoreText" class="pill-value">0층</span>
+        </div>
+      </div>
+
+      <div class="hud-center" id="scoreHud">
+        <div class="floor-display">
+          <span id="currentFloorText" class="floor-number">0</span>
+          <span class="floor-unit">층</span>
+        </div>
+        <div id="timerWrap" class="timer-wrap hidden" aria-label="층별 제한 시간">
+          <div class="timer-bar">
+            <div id="timerFill" class="timer-fill"></div>
+          </div>
+          <span id="timerText" class="timer-text">3.0s</span>
+        </div>
+        <div id="comboBadge" class="combo-badge hidden">PERFECT x2</div>
+      </div>
+
+      <div class="hud-right">
+        <button id="bgmToggleBtn" class="icon-btn" type="button" title="배경음악 켜기/끄기 (B)" aria-label="배경음악 켜기/끄기">
+          <span id="bgmIcon">🎵</span>
+        </button>
+        <button id="soundToggleBtn" class="icon-btn" type="button" title="효과음 켜기/끄기 (M)" aria-label="효과음 켜기/끄기">
+          <span id="soundIcon">🔊</span>
+        </button>
+        <button id="quitBtn" class="icon-btn quit-icon-btn" type="button" title="게임 끄기 (Esc)" aria-label="게임 끄기">
+          <span>✕</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 시작 화면 오버레이 -->
+    <section id="startOverlay" class="overlay">
+      <div class="card start-card">
+        <div class="eyebrow">NIGHT SKYLINE EDITION</div>
+        <h1 class="title">아파트 쌓기</h1>
+        <p class="subtitle">
+          움직이는 아파트 층을 <strong>3초 안에</strong> 타이밍 맞춰 쌓아 올리세요.<br />
+          정확히 맞추면 <strong>PERFECT 콤보</strong>와 너비 보너스를 얻습니다!
+        </p>
+
+        <div class="tips">
+          <div class="tip-item">
+            <span class="tip-key">클릭 / 터치</span>
+            <span>또는</span>
+            <span class="tip-key">Space</span>
+            <span>블록 쌓기</span>
+          </div>
+        </div>
+
+        <button id="startBtn" class="primary-btn" type="button">건설 시작</button>
+        <button id="startQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        <p id="startBestHint" class="best-hint hidden">현재 최고 기록: <strong id="startBestVal">0층</strong></p>
+      </div>
+    </section>
+
+    <!-- 게임 오버 오버레이 -->
+    <section id="gameOverOverlay" class="overlay hidden">
+      <div class="card gameover-card">
+        <div id="newRecordBadge" class="new-record-badge hidden">✨ NEW RECORD ✨</div>
+        <div id="rankBadge" class="rank-badge">아담한 빌라</div>
+        <h2 id="gameOverTitle" class="gameover-title">공사 완료!</h2>
+
+        <div class="final-score-box">
+          <span id="finalFloorText" class="final-floor-num">0</span>
+          <span class="final-floor-unit">층</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">최고 기록</span>
+            <span id="overBestText" class="stat-value">0층</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">최대 콤보</span>
+            <span id="maxComboText" class="stat-value">0회</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">퍼펙트 횟수</span>
+            <span id="perfectCountText" class="stat-value">0회</span>
+          </div>
+        </div>
+
+        <button id="restartBtn" class="primary-btn" type="button">다시 짓기</button>
+        <button id="overQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        <p class="shortcut-hint">Space 또는 R 키로 빠르게 재시작</p>
+      </div>
+    </section>
+
+    <!-- 일시정지 / 종료 확인 오버레이 -->
+    <section id="quitOverlay" class="overlay hidden">
+      <div class="card quit-card">
+        <div class="eyebrow">PAUSED</div>
+        <h2 class="gameover-title">게임을 종료할까요?</h2>
+        <p class="subtitle">진행 중인 게임이 일시 정지되었습니다.</p>
+        <div class="btn-stack">
+          <button id="resumeBtn" class="primary-btn" type="button">계속하기</button>
+          <button id="toMenuBtn" class="secondary-btn" type="button">처음 화면으로</button>
+          <button id="confirmQuitBtn" class="danger-btn" type="button">게임 완전히 끄기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 게임 종료 완료 화면 -->
+    <section id="closedOverlay" class="overlay closed-overlay hidden">
+      <div class="card closed-card">
+        <div class="eyebrow">POWER OFF</div>
+        <h2 class="gameover-title">게임이 종료되었습니다</h2>
+        <p class="subtitle">
+          배경음악과 게임이 모두 정지되었습니다.<br />
+          브라우저 탭을 닫거나 아래 버튼으로 다시 실행할 수 있습니다.
+        </p>
+        <button id="reopenBtn" class="primary-btn" type="button">게임 다시 켜기</button>
+      </div>
+    </section>
+
+    <!-- 하단 미세 조작 가이드 (플레이 중 초기 2층까지만 노출) -->
+    <div id="playHint" class="play-hint hidden">화면을 클릭하거나 Space를 눌러 쌓으세요</div>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>

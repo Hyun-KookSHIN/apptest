@@ -1,0 +1,5 @@
+# 로컬 테스트 전용 스크립트 및 OS 임시 파일 제외
+start-mobile-server.ps1
+.DS_Store
+Thumbs.db
+*.log
