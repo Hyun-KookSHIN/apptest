@@ -1192,7 +1192,7 @@ body {
 /* 하단 안내 */
 .play-hint {
   position: absolute;
-  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
@@ -1217,4 +1217,34 @@ body {
     transform: translate(-50%, -4px);
     opacity: 0.65;
   }
+}
+
+/* 제작자 크레딧 */
+.card-credit {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: rgba(203, 213, 225, 0.78);
+}
+
+.card-credit strong {
+  color: var(--gold-light);
+  font-weight: 700;
+}
+
+.site-credit {
+  position: absolute;
+  bottom: calc(7px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(255, 231, 163, 0.56);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 9;
 }
