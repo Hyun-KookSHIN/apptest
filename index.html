@@ -18,10 +18,11 @@
     <!-- 상단 HUD -->
     <header class="hud">
       <div class="hud-left">
-        <div class="pill best-pill">
+        <button id="rankingHudBtn" class="pill best-pill pill-btn" type="button" title="전체 랭킹 보기" aria-label="전체 랭킹 보기">
+          <span class="pill-trophy">🏆</span>
           <span class="pill-label">BEST</span>
           <span id="bestScoreText" class="pill-value">0층</span>
-        </div>
+        </button>
       </div>
 
       <div class="hud-center" id="scoreHud">
@@ -71,7 +72,10 @@
         </div>
 
         <button id="startBtn" class="primary-btn" type="button">건설 시작</button>
-        <button id="startQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        <div class="btn-row">
+          <button id="startRankBtn" class="secondary-btn" type="button">🏆 랭킹 보기</button>
+          <button id="startQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        </div>
         <p id="startBestHint" class="best-hint hidden">현재 최고 기록: <strong id="startBestVal">0층</strong></p>
       </div>
     </section>
@@ -103,8 +107,26 @@
           </div>
         </div>
 
+        <div id="rankSubmitBox" class="rank-submit-box hidden">
+          <div class="rank-input-row">
+            <input
+              id="nicknameInput"
+              class="nickname-input"
+              type="text"
+              maxlength="12"
+              placeholder="닉네임 (최대 12자)"
+              autocomplete="nickname"
+            />
+            <button id="submitRankBtn" class="submit-rank-btn" type="button">랭킹 등록</button>
+          </div>
+          <p id="rankSubmitMsg" class="rank-submit-msg hidden"></p>
+        </div>
+
         <button id="restartBtn" class="primary-btn" type="button">다시 짓기</button>
-        <button id="overQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        <div class="btn-row">
+          <button id="overRankBtn" class="secondary-btn" type="button">🏆 랭킹 보기</button>
+          <button id="overQuitBtn" class="secondary-btn" type="button">게임 끄기</button>
+        </div>
         <p class="shortcut-hint">Space 또는 R 키로 빠르게 재시작</p>
       </div>
     </section>
@@ -136,10 +158,35 @@
       </div>
     </section>
 
+    <!-- 전체 랭킹 TOP 20 모달 -->
+    <section id="rankingOverlay" class="overlay ranking-overlay hidden">
+      <div class="card ranking-card">
+        <div class="ranking-header">
+          <div>
+            <div class="eyebrow">LEADERBOARD TOP 20</div>
+            <h2 class="ranking-title">🏆 아파트 쌓기 랭킹</h2>
+          </div>
+          <div class="ranking-actions">
+            <button id="rankRefreshBtn" class="mini-icon-btn" type="button" title="새로고침" aria-label="랭킹 새로고침">↻</button>
+            <button id="rankCloseBtn" class="mini-icon-btn" type="button" title="닫기" aria-label="랭킹 닫기">✕</button>
+          </div>
+        </div>
+
+        <div id="rankModeBadge" class="rank-mode-badge">🌐 온라인 전체 랭킹</div>
+        <div id="rankingStatus" class="ranking-status">랭킹을 불러오는 중...</div>
+
+        <ol id="rankingList" class="ranking-list"></ol>
+
+        <button id="rankBackBtn" class="secondary-btn" type="button">닫기</button>
+      </div>
+    </section>
+
     <!-- 하단 미세 조작 가이드 (플레이 중 초기 2층까지만 노출) -->
     <div id="playHint" class="play-hint hidden">화면을 클릭하거나 Space를 눌러 쌓으세요</div>
   </main>
 
+  <script src="config.js"></script>
+  <script src="ranking.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
+  const rankingHudBtn = document.getElementById('rankingHudBtn');
   const bestScoreText = document.getElementById('bestScoreText');
   const currentFloorText = document.getElementById('currentFloorText');
   const timerWrap = document.getElementById('timerWrap');
@@ -19,6 +20,7 @@
 
   const startOverlay = document.getElementById('startOverlay');
   const startBtn = document.getElementById('startBtn');
+  const startRankBtn = document.getElementById('startRankBtn');
   const startQuitBtn = document.getElementById('startQuitBtn');
   const startBestHint = document.getElementById('startBestHint');
   const startBestVal = document.getElementById('startBestVal');
@@ -31,7 +33,12 @@
   const overBestText = document.getElementById('overBestText');
   const maxComboText = document.getElementById('maxComboText');
   const perfectCountText = document.getElementById('perfectCountText');
+  const rankSubmitBox = document.getElementById('rankSubmitBox');
+  const nicknameInput = document.getElementById('nicknameInput');
+  const submitRankBtn = document.getElementById('submitRankBtn');
+  const rankSubmitMsg = document.getElementById('rankSubmitMsg');
   const restartBtn = document.getElementById('restartBtn');
+  const overRankBtn = document.getElementById('overRankBtn');
   const overQuitBtn = document.getElementById('overQuitBtn');
   const playHint = document.getElementById('playHint');
 
@@ -42,6 +49,14 @@
 
   const closedOverlay = document.getElementById('closedOverlay');
   const reopenBtn = document.getElementById('reopenBtn');
+
+  const rankingOverlay = document.getElementById('rankingOverlay');
+  const rankModeBadge = document.getElementById('rankModeBadge');
+  const rankingStatus = document.getElementById('rankingStatus');
+  const rankingList = document.getElementById('rankingList');
+  const rankRefreshBtn = document.getElementById('rankRefreshBtn');
+  const rankCloseBtn = document.getElementById('rankCloseBtn');
+  const rankBackBtn = document.getElementById('rankBackBtn');
 
   // ===== 상수 & 설정 =====
   const STORAGE_BEST_KEY = 'apartment_stack_best_v1';
@@ -695,6 +710,9 @@
 
   let gameState = 'READY'; // READY | PLAYING | GAMEOVER | CLOSED
   let isPaused = false;
+  let isRankingOpen = false;
+  let pausedByRanking = false;
+  let scoreSubmitted = false;
   let rafId = null;
   let score = 0;
   let bestScore = parseInt(safeStorageGet(STORAGE_BEST_KEY, '0') || '0', 10) || 0;
@@ -1201,6 +1219,7 @@
         newRecordBadge.classList.add('hidden');
       }
 
+      setupRankSubmitBox();
       gameOverOverlay.classList.remove('hidden');
     }, 460);
   }
@@ -1859,6 +1878,8 @@
 
   function closeGame() {
     isPaused = false;
+    isRankingOpen = false;
+    pausedByRanking = false;
     gameState = 'CLOSED';
     if (gameOverTimer) {
       clearTimeout(gameOverTimer);
@@ -1870,6 +1891,7 @@
     startOverlay.classList.add('hidden');
     gameOverOverlay.classList.add('hidden');
     quitOverlay.classList.add('hidden');
+    rankingOverlay.classList.add('hidden');
     playHint.classList.add('hidden');
     timerWrap.classList.add('hidden');
     comboBadge.classList.add('hidden');
@@ -1893,6 +1915,178 @@
     if (bgm.enabled) bgm.start();
     sound.playClick();
     startLoop();
+  }
+
+  // ===== 랭킹 UI & 등록 로직 =====
+  function formatRankDate(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '';
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${m}.${day}`;
+  }
+
+  function setupRankSubmitBox() {
+    scoreSubmitted = false;
+    rankSubmitMsg.classList.add('hidden');
+    rankSubmitMsg.classList.remove('is-error');
+    rankSubmitMsg.textContent = '';
+
+    if (score < 1 || !window.rankingService) {
+      rankSubmitBox.classList.add('hidden');
+      return;
+    }
+
+    rankSubmitBox.classList.remove('hidden');
+    nicknameInput.disabled = false;
+    submitRankBtn.disabled = false;
+    submitRankBtn.textContent = '랭킹 등록';
+    if (!nicknameInput.value.trim()) {
+      nicknameInput.value = window.rankingService.getSavedNickname();
+    }
+  }
+
+  async function handleScoreSubmit() {
+    if (scoreSubmitted || !window.rankingService) return;
+    const rawName = nicknameInput.value.trim();
+    if (!rawName) {
+      rankSubmitMsg.textContent = '닉네임을 입력해 주세요 (최대 12자).';
+      rankSubmitMsg.classList.add('is-error');
+      rankSubmitMsg.classList.remove('hidden');
+      nicknameInput.focus();
+      return;
+    }
+
+    submitRankBtn.disabled = true;
+    nicknameInput.disabled = true;
+    submitRankBtn.textContent = '등록 중...';
+    rankSubmitMsg.classList.add('hidden');
+    rankSubmitMsg.classList.remove('is-error');
+
+    try {
+      const result = await window.rankingService.submitScore({
+        nickname: rawName,
+        floors: score,
+        maxCombo,
+        perfectCount,
+      });
+
+      scoreSubmitted = true;
+      submitRankBtn.textContent = '등록 완료 ✓';
+      sound.playPerfect(3, false);
+
+      const modeLabel = result.mode === 'online' ? '전체' : '로컬';
+      rankSubmitMsg.textContent = result.rank
+        ? `🎉 ${modeLabel} ${result.rank}위로 등록되었습니다!`
+        : `🎉 ${modeLabel} 랭킹에 등록되었습니다!`;
+      rankSubmitMsg.classList.remove('hidden');
+    } catch (err) {
+      submitRankBtn.disabled = false;
+      nicknameInput.disabled = false;
+      submitRankBtn.textContent = '랭킹 등록';
+      rankSubmitMsg.textContent = err instanceof Error ? err.message : '등록 중 오류가 발생했습니다.';
+      rankSubmitMsg.classList.add('is-error');
+      rankSubmitMsg.classList.remove('hidden');
+    }
+  }
+
+  function renderRankingItems(items) {
+    rankingList.innerHTML = '';
+    const lastId = window.rankingService ? window.rankingService.lastSubmittedId : null;
+
+    items.forEach((item, index) => {
+      const rank = index + 1;
+      const li = document.createElement('li');
+      li.className = 'ranking-item';
+      if (rank <= 3) li.classList.add(`top-${rank}`);
+      if (lastId && item.id === lastId) li.classList.add('is-mine');
+
+      const pos = document.createElement('span');
+      pos.className = 'rank-pos';
+      pos.textContent = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
+
+      const info = document.createElement('div');
+      info.className = 'rank-info';
+
+      const name = document.createElement('div');
+      name.className = 'rank-name';
+      name.textContent = item.nickname || '익명';
+
+      const meta = document.createElement('div');
+      meta.className = 'rank-meta';
+      const dateStr = formatRankDate(item.created_at);
+      const comboVal = item.max_combo || 0;
+      meta.textContent = `최대 콤보 ${comboVal}회${dateStr ? ` · ${dateStr}` : ''}`;
+
+      info.appendChild(name);
+      info.appendChild(meta);
+
+      const scoreEl = document.createElement('span');
+      scoreEl.className = 'rank-score';
+      scoreEl.textContent = `${item.floors}층`;
+
+      li.appendChild(pos);
+      li.appendChild(info);
+      li.appendChild(scoreEl);
+      rankingList.appendChild(li);
+    });
+  }
+
+  async function loadAndRenderRankings() {
+    if (!window.rankingService) return;
+    rankingList.innerHTML = '';
+    rankingStatus.classList.remove('hidden');
+    rankingStatus.textContent = '랭킹을 불러오는 중...';
+
+    const res = await window.rankingService.fetchTopRankings(20);
+    if (res.mode === 'online') {
+      rankModeBadge.textContent = '🌐 온라인 전체 랭킹';
+      rankModeBadge.classList.remove('is-local');
+    } else if (res.mode === 'local-fallback') {
+      rankModeBadge.textContent = '📱 로컬 랭킹 (일시적 연결 오류)';
+      rankModeBadge.classList.add('is-local');
+    } else {
+      rankModeBadge.textContent = '📱 로컬 랭킹 (온라인 DB 연동 대기)';
+      rankModeBadge.classList.add('is-local');
+    }
+
+    if (!res.items || res.items.length === 0) {
+      rankingStatus.classList.remove('hidden');
+      rankingStatus.textContent = '아직 등록된 기록이 없습니다. 첫 1위에 도전해 보세요!';
+      return;
+    }
+
+    rankingStatus.classList.add('hidden');
+    renderRankingItems(res.items);
+  }
+
+  function openRankingModal() {
+    if (gameState === 'CLOSED') return;
+    sound.playClick();
+    isRankingOpen = true;
+    if (gameState === 'PLAYING' && !isPaused) {
+      isPaused = true;
+      pausedByRanking = true;
+      bgm.setMood('READY');
+    } else {
+      pausedByRanking = false;
+    }
+    rankingOverlay.classList.remove('hidden');
+    loadAndRenderRankings();
+  }
+
+  function closeRankingModal() {
+    if (!isRankingOpen) return;
+    sound.playClick();
+    isRankingOpen = false;
+    rankingOverlay.classList.add('hidden');
+    if (pausedByRanking && gameState === 'PLAYING') {
+      isPaused = false;
+      pausedByRanking = false;
+      lastTimestamp = 0;
+      bgm.setMood('PLAYING');
+    }
   }
 
   // ===== 메인 루프 =====
@@ -1926,6 +2120,11 @@
     startGame();
   });
 
+  startRankBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRankingModal();
+  });
+
   startQuitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     closeGame();
@@ -1937,9 +2136,54 @@
     startGame();
   });
 
+  overRankBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRankingModal();
+  });
+
   overQuitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     closeGame();
+  });
+
+  rankingHudBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openRankingModal();
+  });
+
+  submitRankBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleScoreSubmit();
+  });
+
+  nicknameInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      handleScoreSubmit();
+    }
+  });
+
+  rankRefreshBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    loadAndRenderRankings();
+  });
+
+  rankCloseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeRankingModal();
+  });
+
+  rankBackBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeRankingModal();
+  });
+
+  rankingOverlay.addEventListener('click', (e) => {
+    if (e.target === rankingOverlay) {
+      closeRankingModal();
+    }
   });
 
   quitBtn.addEventListener('click', (e) => {
@@ -1996,9 +2240,19 @@
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
 
+    // 닉네임 입력창 포커스 중에는 게임 단축키 무시
+    if (document.activeElement === nicknameInput) {
+      if (e.code === 'Escape') {
+        nicknameInput.blur();
+      }
+      return;
+    }
+
     if (e.code === 'Escape') {
       e.preventDefault();
-      if (isPaused) {
+      if (isRankingOpen) {
+        closeRankingModal();
+      } else if (isPaused) {
         resumeGame();
       } else {
         requestQuit();
@@ -2006,7 +2260,7 @@
       return;
     }
 
-    if (isPaused || gameState === 'CLOSED') return;
+    if (isPaused || isRankingOpen || gameState === 'CLOSED') return;
 
     if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'Enter') {
       e.preventDefault();
